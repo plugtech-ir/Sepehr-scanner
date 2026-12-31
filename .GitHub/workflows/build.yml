@@ -1,0 +1,53 @@
+name: Build CFX Scanner APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Download latest libv2ray.aar (Xray-core)
+        run: |
+          mkdir -p app/libs
+          AAR_URL=$(curl -fsSL https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest \
+            | jq -r '.assets[] | select(.name | endswith(".aar")) | .browser_download_url' | head -n 1)
+          if [ -z "$AAR_URL" ] || [ "$AAR_URL" = "null" ]; then
+            AAR_URL="https://github.com/2dust/AndroidLibXrayLite/releases/latest/download/libv2ray.aar"
+          fi
+          echo "Downloading Xray core from: $AAR_URL"
+          curl -fL -o app/libs/libv2ray.aar "$AAR_URL"
+          ls -lh app/libs/libv2ray.aar
+
+      - name: Build Debug APK (Installable on Android)
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: |
+          mkdir -p release-out
+          cp app/build/outputs/apk/debug/*.apk release-out/CFX-Scanner-arm64.apk
+          ls -lh release-out/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CFX-Scanner-APK
+          path: release-out/CFX-Scanner-arm64.apk
+          retention-days: 30
